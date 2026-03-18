@@ -1,0 +1,70 @@
+---- MODULE GlobSegment_Extracted ----
+\* Auto-generated from MIR extraction by chronicle-driver.
+\* DO NOT EDIT — regenerate from source.
+
+EXTENDS Naturals, FiniteSets, Sequences
+
+\* All observed states (enum variants)
+States == {"DoubleStar", "Literal", "Star"}
+
+\* States that appear as initial constructions (no observed source state)
+InitialStates == {"DoubleStar", "Literal", "Star"}
+
+VARIABLE state
+
+TypeInvariant == state \in States
+
+\* Transition relation extracted from MIR.
+\* Each pair (from, to) was observed as an enum variant assignment
+\* dominated by a discriminant switch on the source variant.
+AllowedTransitions == {
+  <<"DoubleStar", "DoubleStar">>,  \* crates/httpe/src/proxy/intercept.rs:47:17: 47:22
+  <<"Literal", "Literal">>,  \* crates/httpe/src/proxy/intercept.rs:47:17: 47:22
+  <<"Star", "Star">>  \* crates/httpe/src/proxy/intercept.rs:47:17: 47:22
+}
+
+Init ==
+  state \in InitialStates
+
+\* Extracted from:
+\*   <proxy::intercept::GlobSegment as std::clone::Clone>::clone at crates/httpe/src/proxy/intercept.rs:47:17: 47:22
+Transition_DoubleStar_To_DoubleStar ==
+  /\ state = "DoubleStar"
+  /\ state' = "DoubleStar"
+
+\* Extracted from:
+\*   <proxy::intercept::GlobSegment as std::clone::Clone>::clone at crates/httpe/src/proxy/intercept.rs:47:17: 47:22
+Transition_Literal_To_Literal ==
+  /\ state = "Literal"
+  /\ state' = "Literal"
+
+\* Extracted from:
+\*   <proxy::intercept::GlobSegment as std::clone::Clone>::clone at crates/httpe/src/proxy/intercept.rs:47:17: 47:22
+Transition_Star_To_Star ==
+  /\ state = "Star"
+  /\ state' = "Star"
+
+Next ==
+  \/ Transition_DoubleStar_To_DoubleStar
+  \/ Transition_Literal_To_Literal
+  \/ Transition_Star_To_Star
+
+Spec == Init /\ [][Next]_state /\ WF_state(Next)
+
+\* Safety: every transition must be in the extracted transition set.
+TransitionSafe ==
+  \E from \in States, to \in States :
+    /\ state = from
+    /\ state' = to
+    /\ <<from, to>> \in AllowedTransitions
+
+TransitionSafety == [][TransitionSafe \/ UNCHANGED state]_state
+
+\* Reachability: these properties should be VIOLATED by TLC,
+\* proving that the state is reachable. If TLC says "satisfied",
+\* the state is unreachable from the initial states.
+NeverReaches_DoubleStar == state /= "DoubleStar"
+NeverReaches_Literal == state /= "Literal"
+NeverReaches_Star == state /= "Star"
+
+====

@@ -1,0 +1,44 @@
+[[protocol]]
+name = "response_handle"
+actors = ["handler", "watchdog"]
+
+# Handler uses complete_raw which has the sequenced load→store (is_timed_out
+# then cancel_watchdog). The inlined_branch adds the conditional between them.
+# Also include is_timed_out standalone for Pattern B detection.
+
+[protocol.actor.handler]
+functions = ["complete_raw", "is_timed_out"]
+instances = "1"
+
+[protocol.actor.watchdog]
+# The watchdog CAS lives inside dispatch_js (spawned thread closure).
+functions = ["dispatch_js"]
+instances = "1"
+
+[protocol.shared.timed_out]
+type = "BOOLEAN"
+init = "FALSE"
+
+# Map MIR locals to logical names.
+# In is_timed_out: self.timed_out (Arc<AtomicBool>) becomes (*_3) in MIR.
+# In cancel_watchdog: same field becomes (*_4).
+# In dispatch_js: watchdog_flag (cloned Arc) becomes (*_8).
+[protocol.var_mapping]
+"_3" = "timed_out"
+"_4" = "timed_out"
+"_8" = "timed_out"
+
+# is_timed_out's return value gates whether cancel_watchdog runs.
+# TRUE (timed out) → early return, don't send.
+# FALSE (not timed out) → proceed to send response + cancel_watchdog.
+[protocol.inlined_branches.is_timed_out]
+var = "saw_timed_out"
+gates = "check_timeout"
+
+[protocol.constants]
+
+[protocol.properties]
+# Double-response: handler committed to sending (past the branch, at the
+# store/send step) AND watchdog CAS also succeeded (will send timeout).
+# handler_pc = "complete_raw_1" means handler saw FALSE and took the continue path.
+NoDoubleResponse = "~(handler_pc = \"complete_raw_1\" /\\ cas_timed_out_ok = TRUE)"

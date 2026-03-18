@@ -1,0 +1,19 @@
+digraph readiness_state {
+  rankdir=TB;
+  node [shape=box, style=rounded, fontname="Helvetica"];
+  edge [fontname="Helvetica", fontsize=10];
+  label="Server lifecycle readiness for K8s health probes";
+  labelloc=t;
+  fontsize=14;
+
+  __start [shape=point, width=0.2, height=0.2];
+  Starting [style="rounded,filled", fillcolor="#e8f4e8", label="Starting"];
+  __start -> Starting;
+  Ready [label="Ready"];
+  Draining [label="Draining"];
+  Stopped [shape=doublecircle, style="rounded,bold", label="Stopped"];
+
+  Starting -> Ready [label="server_initialized"];
+  Ready -> Draining [label="graceful_shutdown_initiated"];
+  Draining -> Stopped [label="in_flight_drained"];
+}

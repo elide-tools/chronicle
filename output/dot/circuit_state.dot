@@ -1,0 +1,19 @@
+digraph circuit_state {
+  rankdir=TB;
+  node [shape=box, style=rounded, fontname="Helvetica"];
+  edge [fontname="Helvetica", fontsize=10];
+  label="Per-host circuit breaker for upstream health";
+  labelloc=t;
+  fontsize=14;
+
+  __start [shape=point, width=0.2, height=0.2];
+  Closed [style="rounded,filled", fillcolor="#e8f4e8", label="Closed"];
+  __start -> Closed;
+  Open [label="Open"];
+  HalfOpen [label="HalfOpen"];
+
+  Closed -> Open [label="consecutive_failures >= threshold"];
+  Open -> HalfOpen [label="cooldown_elapsed"];
+  HalfOpen -> Closed [label="probe_success"];
+  HalfOpen -> Open [label="probe_failure"];
+}

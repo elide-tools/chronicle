@@ -1,0 +1,15 @@
+digraph submit_result {
+  rankdir=TB;
+  node [shape=box, style=rounded, fontname="Helvetica"];
+  edge [fontname="Helvetica", fontsize=10];
+  label="Submit flow control — handler must react to each variant";
+  labelloc=t;
+  fontsize=14;
+
+  __start [shape=point, width=0.2, height=0.2];
+  Submitted [shape=doublecircle, style="rounded,bold", label="Submitted"];
+  Blocked [shape=doublecircle, style="rounded,bold", label="Blocked"];
+  Full [shape=doublecircle, style="rounded,bold", label="Full"];
+  Closed [shape=doublecircle, style="rounded,bold", label="Closed"];
+
+}

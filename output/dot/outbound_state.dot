@@ -1,0 +1,36 @@
+digraph outbound_state {
+  rankdir=TB;
+  node [shape=box, style=rounded, fontname="Helvetica"];
+  edge [fontname="Helvetica", fontsize=10];
+  label="Per-fd outbound (client) connection lifecycle";
+  labelloc=t;
+  fontsize=14;
+
+  __start [shape=point, width=0.2, height=0.2];
+  Connecting [style="rounded,filled", fillcolor="#e8f4e8", label="Connecting\n---\nkind: ConnectingKind\ntarget: Arc < UpstreamAddr >\ndeadline: std :: time :: Instant"];
+  __start -> Connecting;
+  TlsHandshaking [label="TlsHandshaking\n---\ntls_conn: Box < rustls :: client :: UnbufferedClientConnection >\ntls_buf: Vec < u8 >\ntarget: Arc < UpstreamAddr >\nrequest: OutboundRequest\n..."];
+  H1Active [label="H1Active\n---\ntls_conn: Option < Box < rustls :: client :: UnbufferedClientConnection > >\ntls_buf: Vec < u8 >\nrecv_buf: Vec < u8 >\nrecv_len: usize\n..."];
+  FastCgiActive [label="FastCgiActive\n---\nrecv_buf: Vec < u8 >\nrecv_len: usize\nactive: ActiveFastCgiRequest"];
+  H2Active [label="H2Active\n---\ntls_conn: Box < rustls :: client :: UnbufferedClientConnection >\ntls_buf: Vec < u8 >\nh2_conn: H2Connection\ntarget: Arc < UpstreamAddr >\n..."];
+  H3Active [label="H3Active\n---\nconn_index: ConnIndex\ntarget: Arc < UpstreamAddr >\nadapter: H3Adapter\nstreams: FxHashMap < u64 , ActiveMultiplexedStream >"];
+  Idle [label="Idle\n---\ntls_conn: Option < Box < rustls :: client :: UnbufferedClientConnection > >\ntarget: Arc < UpstreamAddr >"];
+  WsHandshake [label="WsHandshake\n---\ntls_conn: Option < Box < rustls :: client :: UnbufferedClientConnection > >\ntls_buf: Vec < u8 >\nresponse_buf: Vec < u8 >\nws_key: String\n..."];
+  WsEstablished [shape=doublecircle, style="rounded,bold", label="WsEstablished\n---\ntls_conn: Option < Box < rustls :: client :: UnbufferedClientConnection > >\ntls_buf: Vec < u8 >\ndecoder: WsClientDecoder\ninbound_tx: iocoreo :: channel :: Sender < WsFrame >\n..."];
+  UpstreamProxyHandshaking [shape=doublecircle, style="rounded,bold", label="UpstreamProxyHandshaking\n---\nrecv_buf: Vec < u8 >\ntarget: Arc < UpstreamAddr >\nclient_socket: i64\ndest_host: String\n..."];
+
+  Connecting -> TlsHandshaking [label="tls_required"];
+  Connecting -> H1Active [label="plain_http"];
+  Connecting -> FastCgiActive [label="fastcgi"];
+  Connecting -> WsHandshake [label="ws_proxy"];
+  Connecting -> UpstreamProxyHandshaking [label="upstream_proxy_connect"];
+  TlsHandshaking -> H1Active [label="alpn != h2"];
+  TlsHandshaking -> H2Active [label="alpn == h2"];
+  H1Active -> Idle [label="keep_alive && response_complete"];
+  H1Active -> H1Active [label="redirect && redirects_remaining > 0"];
+  FastCgiActive -> Idle [label="end_request_received"];
+  H2Active -> Idle [label="all_streams_closed && keep_alive"];
+  Idle -> H1Active [label="reused_for_h1_request"];
+  Idle -> H2Active [label="reused_for_h2_request"];
+  WsHandshake -> WsEstablished [label="101_switching_protocols"];
+}

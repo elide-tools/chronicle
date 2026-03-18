@@ -1,0 +1,26 @@
+digraph response_handle {
+  rankdir=TB;
+  node [shape=box, style=rounded, fontname="Helvetica"];
+  edge [fontname="Helvetica", fontsize=10];
+  label="JsResponseHandle drop-safety state machine";
+  labelloc=t;
+  fontsize=14;
+
+  __start [shape=point, width=0.2, height=0.2];
+  Fresh [style="rounded,filled", fillcolor="#e8f4e8", label="Fresh"];
+  __start -> Fresh;
+  Streaming [label="Streaming"];
+  Finalized [shape=doublecircle, style="rounded,bold", label="Finalized"];
+
+  Fresh -> Streaming [label="start() called"];
+  Fresh -> Finalized [label="complete() or error() called"];
+  Streaming -> Finalized [label="end() or send_trailers() called"];
+  Fresh -> Finalized [label="one-shot complete response from JS handler\ncomplete"];
+  Fresh -> Streaming [label="start streaming response from JS handler\nstart"];
+  Streaming -> Finalized [label="JS handler signals end of streaming body\nend"];
+  Streaming -> Finalized [label="JS handler sends trailers (implicitly ends stream)\nsend_trailers"];
+  Fresh -> Finalized [label="JS handler sends error response\nerror"];
+  Fresh -> Finalized [label="one-shot complete response via zero-alloc raw path\ncomplete_raw"];
+  Fresh -> Streaming [label="start streaming response via zero-alloc raw path\nstart_raw"];
+  Fresh -> Finalized [label="drop safety: handler never responded, sends 500\ndrop"];
+}

@@ -1,0 +1,62 @@
+[[protocol]]
+name = "request_lifecycle"
+actors = ["reactor", "worker"]
+
+[protocol.actor.reactor]
+# on_channel_ready is the per-channel targeted drain entry point. It dispatches
+# on channel_id via a clean match arm (CHANNEL_DONE_RX -> drain_done_rx, etc.).
+# This is better than on_wakeup because on_wakeup's sequential if-drain-notify
+# blocks cause the BFS arm extraction to eat past join points, losing later drains.
+# on_channel_ready's match arms are separate branches — the call graph traversal
+# correctly captures each drain function inside its dispatch arm.
+functions = ["on_wakeup", "on_channel_ready", "drain_done_rx", "drain_outbound_rx", "drain_dns_request_rx"]
+entry_fn = "CompletionHandler>::on_channel_ready"
+is_loop = false
+instances = "1"
+
+[protocol.actor.worker]
+# The actual worker body is the closure inside start_worker_pool, promoted by
+# pass 3 as `start_worker_pool::{closure#0}`. This closure contains the
+# `while let Ok(item) = rx.recv()` loop that dispatches WorkItems via dispatch_js.
+# Using the outer start_worker_pool only captures the thread spawn loop (useless).
+functions = ["start_worker_pool", "dispatch_js", "complete_raw", "is_timed_out"]
+entry_fn = "start_worker_pool::{closure#0}"
+is_loop = false
+instances = "NUM_WORKERS"
+
+[protocol.constants]
+NUM_WORKERS = "2"
+MAX_REQUESTS = "2"
+CHANNEL_CAP = "2"
+DRAIN_CAP = "2"
+
+[protocol.shared.pending]
+type = "BOOLEAN"
+init = "FALSE"
+
+[protocol.shared.might_block]
+type = "BOOLEAN"
+init = "FALSE"
+
+[protocol.shared.woken]
+type = "BOOLEAN"
+init = "FALSE"
+
+[protocol.shared.timed_out]
+type = "BOOLEAN"
+init = "FALSE"
+
+[protocol.properties]
+NoDoubleResponse = "\\A r \\in 1..MAX_REQUESTS : responses_sent[r] <= 1"
+AllRequestsEventuallyResponded = "<>(\\A r \\in 1..MAX_REQUESTS : request_state[r] = \"responded\")"
+
+# Variable name mapping: MIR local names -> logical names
+# The atomic variables in ChannelNotifier appear as different MIR locals
+# depending on which function accesses them.
+[protocol.var_mapping]
+"inner_pending" = "pending"
+"self_inner_pending" = "pending"
+"might_block" = "might_block"
+"self_might_block" = "might_block"
+"watchdog_state" = "timed_out"
+"wd_state" = "timed_out"

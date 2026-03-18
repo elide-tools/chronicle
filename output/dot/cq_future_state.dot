@@ -1,0 +1,19 @@
+digraph cq_future_state {
+  rankdir=TB;
+  node [shape=box, style=rounded, fontname="Helvetica"];
+  edge [fontname="Helvetica", fontsize=10];
+  label="CQ async future poll lifecycle";
+  labelloc=t;
+  fontsize=14;
+
+  __start [shape=point, width=0.2, height=0.2];
+  Pending [style="rounded,filled", fillcolor="#e8f4e8", label="Pending"];
+  __start -> Pending [label="sqe_submitted"];
+  Ready [style="rounded,filled", fillcolor="#e8f4e8", label="Ready\n---\n_0: T"];
+  __start -> Ready [label="inline_error_or_result"];
+  Done [shape=doublecircle, style="rounded,bold", label="Done"];
+
+  Pending -> Ready [label="cqe_arrived_inline"];
+  Pending -> Done [label="cqe_arrived_on_poll"];
+  Ready -> Done [label="polled"];
+}

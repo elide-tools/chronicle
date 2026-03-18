@@ -1,0 +1,105 @@
+[[protocol]]
+name = "dekker_wakeup"
+actors = ["producer", "reactor"]
+
+[protocol.constants]
+MAX_DATA = "2"
+NUM_PRODUCERS = "2"
+
+[protocol.actor.producer]
+functions = ["ChannelNotifier::notify"]
+instances = "NUM_PRODUCERS"
+
+[protocol.actor.reactor]
+# Pin to epoll backend (epoll and uring have identical atomics for this protocol).
+functions = ["queue_epoll::EpollCQ::poll_dispatch", "is_pending", "clear_pending"]
+instances = "1"
+
+[protocol.shared.pending]
+type = "BOOLEAN"
+init = "FALSE"
+
+[protocol.shared.might_block]
+type = "BOOLEAN"
+init = "FALSE"
+
+[protocol.shared.woken]
+type = "BOOLEAN"
+init = "FALSE"
+
+[protocol.shared.data_in_channel]
+type = "0..MAX_DATA"
+init = "0"
+
+[protocol.side_effects."channel.send"]
+var = "data_in_channel"
+effect = "+1"
+
+[protocol.side_effects."channel.try_send"]
+var = "data_in_channel"
+effect = "+1"
+
+[protocol.side_effects."fd.write"]
+var = "woken"
+effect = "TRUE"
+
+[[protocol.composite_steps]]
+actor = "producer"
+name = "send_and_notify"
+sequence = ["channel.send", "ChannelNotifier::notify"]
+
+# Reactor model: config-defined actions for the reactor side.
+# These encode cross-crate callback effects (drain), blocking syscall
+# semantics (epoll_wait), and iterator closure branching (is_pending).
+[protocol.reactor_model]
+actor = "reactor"
+
+# After dispatch of eventfd CQE: clear woken, clear pending, drain channel
+[[protocol.reactor_model.actions]]
+name = "dispatch_eventfd"
+pc_guard = "idle"
+condition = "woken = TRUE"
+effects = ["woken' = FALSE", "pending' = FALSE", "data_in_channel' = 0"]
+next_pc = "idle"
+
+# Set might_block before checking pending
+[[protocol.reactor_model.actions]]
+name = "set_might_block"
+pc_guard = "idle"
+condition = "woken = FALSE"
+effects = ["might_block' = TRUE"]
+next_pc = "check_pending"
+
+# Check pending: abort block if pending is TRUE
+[[protocol.reactor_model.actions]]
+name = "abort_block"
+pc_guard = "check_pending"
+condition = "pending = TRUE"
+effects = ["might_block' = FALSE", "pending' = FALSE", "data_in_channel' = 0"]
+next_pc = "idle"
+
+# Check pending: enter blocked state if pending is FALSE
+[[protocol.reactor_model.actions]]
+name = "enter_block"
+pc_guard = "check_pending"
+condition = "pending = FALSE"
+effects = []
+next_pc = "blocked"
+
+# Blocking: wait for woken signal
+[[protocol.reactor_model.actions]]
+name = "wakeup"
+pc_guard = "blocked"
+condition = "woken = TRUE"
+effects = ["might_block' = FALSE", "woken' = FALSE", "pending' = FALSE", "data_in_channel' = 0"]
+next_pc = "idle"
+
+# Inlined branch config: is_pending() return value gates abort-vs-block.
+# Used when MIR extraction can derive the branch from the inlined call.
+[protocol.inlined_branches.is_pending]
+var = "saw_pending"
+gates = "abort_or_block"
+
+[protocol.properties]
+NoLostWakeup = "[](data_in_channel > 0 => <>(data_in_channel = 0))"
+ReactorProgress = "[]<>(reactor_pc = \"idle\")"

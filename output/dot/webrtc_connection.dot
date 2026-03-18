@@ -1,0 +1,29 @@
+digraph webrtc_connection {
+  rankdir=TB;
+  node [shape=box, style=rounded, fontname="Helvetica"];
+  edge [fontname="Helvetica", fontsize=10];
+  label="W3C RTCPeerConnectionState lifecycle";
+  labelloc=t;
+  fontsize=14;
+
+  __start [shape=point, width=0.2, height=0.2];
+  New [style="rounded,filled", fillcolor="#e8f4e8", label="New"];
+  __start -> New;
+  Connecting [label="Connecting"];
+  Connected [label="Connected"];
+  Disconnected [label="Disconnected"];
+  Failed [shape=doublecircle, style="rounded,bold", label="Failed"];
+  Closed [shape=doublecircle, style="rounded,bold", label="Closed"];
+
+  New -> Connecting [label="ice_gathering_starts"];
+  Connecting -> Connected [label="ice_connected_or_completed"];
+  Connecting -> Failed [label="all_candidates_exhausted"];
+  Connected -> Disconnected [label="peer_unreachable"];
+  Connected -> Closed [label="explicit_close"];
+  Disconnected -> Connected [label="ice_reconnected"];
+  Disconnected -> Failed [label="reconnect_timeout"];
+  Disconnected -> Closed [label="explicit_close"];
+  Connected -> Closed [label="explicit close by application\nclose"];
+  Connected -> Failed [label="engine error during poll_output\ndrain_output"];
+  New -> Connecting [label="ICE checking started\ntranslate_event"];
+}

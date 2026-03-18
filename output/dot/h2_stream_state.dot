@@ -1,0 +1,23 @@
+digraph h2_stream_state {
+  rankdir=TB;
+  node [shape=box, style=rounded, fontname="Helvetica"];
+  edge [fontname="Helvetica", fontsize=10];
+  label="RFC 9113 HTTP/2 stream lifecycle";
+  labelloc=t;
+  fontsize=14;
+
+  __start [shape=point, width=0.2, height=0.2];
+  Open [style="rounded,filled", fillcolor="#e8f4e8", label="Open"];
+  __start -> Open;
+  HalfClosedRemote [label="HalfClosedRemote"];
+  HalfClosedLocal [label="HalfClosedLocal"];
+  Closed [shape=doublecircle, style="rounded,bold", label="Closed"];
+
+  Open -> HalfClosedRemote [label="remote_end_stream"];
+  Open -> HalfClosedLocal [label="local_end_stream"];
+  Open -> Closed [label="rst_stream"];
+  HalfClosedRemote -> Closed [label="local_end_stream || rst_stream"];
+  HalfClosedLocal -> Closed [label="remote_end_stream || rst_stream"];
+  Open -> HalfClosedRemote [label="HEADERS or DATA frame with END_STREAM from peer\nprocess_frame"];
+  Open -> Closed [label="local side finished sending (explicit close)\nclose_stream"];
+}

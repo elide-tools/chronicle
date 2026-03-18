@@ -1,0 +1,28 @@
+digraph socket_state {
+  rankdir=TB;
+  node [shape=box, style=rounded, fontname="Helvetica"];
+  edge [fontname="Helvetica", fontsize=10];
+  label="BSD socket lifecycle";
+  labelloc=t;
+  fontsize=14;
+
+  __start [shape=point, width=0.2, height=0.2];
+  Created [style="rounded,filled", fillcolor="#e8f4e8", label="Created"];
+  __start -> Created;
+  Bound [label="Bound"];
+  Listening [label="Listening"];
+  Connecting [label="Connecting"];
+  Connected [label="Connected"];
+  Closing [label="Closing"];
+  Closed [shape=doublecircle, style="rounded,bold", label="Closed"];
+
+  Created -> Bound [label="bind()"];
+  Created -> Connecting [label="connect()"];
+  Bound -> Listening [label="listen()"];
+  Bound -> Connecting [label="connect()"];
+  Listening -> Closing [label="close_requested"];
+  Connecting -> Connected [label="connect_completes"];
+  Connecting -> Closed [label="connect_fails"];
+  Connected -> Closing [label="close_requested"];
+  Closing -> Closed [label="drain_complete"];
+}

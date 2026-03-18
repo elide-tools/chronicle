@@ -1,0 +1,47 @@
+digraph protocol_state {
+  rankdir=TB;
+  node [shape=box, style=rounded, fontname="Helvetica"];
+  edge [fontname="Helvetica", fontsize=10];
+  label="Per-connection protocol lifecycle in the CQ event loop";
+  labelloc=t;
+  fontsize=14;
+
+  __start [shape=point, width=0.2, height=0.2];
+  ProxyProtocolAwait [style="rounded,filled", fillcolor="#e8f4e8", label="ProxyProtocolAwait\n---\nbuf: Vec < u8 >\nmode: crate :: protocol :: proxy_protocol :: ProxyProtocolMode\ntls_config: Option < Arc < rustls :: ServerConfig > >"];
+  __start -> ProxyProtocolAwait [label="proxy_protocol_enabled"];
+  PlainH1 [style="rounded,filled", fillcolor="#e8f4e8", label="PlainH1\n---\nrecv_buf: Vec < u8 >\nrecv_len: usize"];
+  __start -> PlainH1 [label="!proxy_protocol && !tls"];
+  TlsHandshaking [style="rounded,filled", fillcolor="#e8f4e8", label="TlsHandshaking\n---\ntls_conn: Box < rustls :: server :: UnbufferedServerConnection >\ntls_buf: Vec < u8 >"];
+  __start -> TlsHandshaking [label="!proxy_protocol && tls"];
+  TlsH1 [label="TlsH1\n---\ntls_conn: Box < rustls :: server :: UnbufferedServerConnection >\ntls_buf: Vec < u8 >\nrecv_buf: Vec < u8 >\nrecv_len: usize"];
+  TlsH2 [label="TlsH2\n---\ntls_conn: Box < rustls :: server :: UnbufferedServerConnection >\ntls_buf: Vec < u8 >\nh2_conn: Box < H2Connection >\nh2_streams: FxHashMap < u32 , H2StreamState >"];
+  PlainH2 [label="PlainH2\n---\nh2_conn: Box < H2Connection >\nh2_streams: FxHashMap < u32 , H2StreamState >"];
+  PlainWs [label="PlainWs\n---\ndecoder: WsDecoder\ninbound_tx: iocoreo :: channel :: Sender < WsFrame >"];
+  TlsWs [label="TlsWs\n---\ntls_conn: Box < rustls :: server :: UnbufferedServerConnection >\ntls_buf: Vec < u8 >\ndecoder: WsDecoder\ninbound_tx: iocoreo :: channel :: Sender < WsFrame >"];
+  PlainWsProxy [shape=doublecircle, style="rounded,bold", label="PlainWsProxy\n---\nupstream_socket: i64"];
+  TlsWsProxy [shape=doublecircle, style="rounded,bold", label="TlsWsProxy\n---\ntls_conn: Box < rustls :: server :: UnbufferedServerConnection >\ntls_buf: Vec < u8 >\nupstream_socket: i64"];
+  PlainConnectTunnel [shape=doublecircle, style="rounded,bold", label="PlainConnectTunnel\n---\nupstream_socket: i64"];
+  TlsConnectTunnel [shape=doublecircle, style="rounded,bold", label="TlsConnectTunnel\n---\ntls_conn: Box < rustls :: server :: UnbufferedServerConnection >\ntls_buf: Vec < u8 >\nupstream_socket: i64"];
+  WsClosing [shape=doublecircle, style="rounded,bold", label="WsClosing"];
+  MitmTlsHandshaking [label="MitmTlsHandshaking\n---\ntls_conn: Box < rustls :: server :: UnbufferedServerConnection >\ntls_buf: Vec < u8 >\nupstream_host: String\nupstream_port: u16"];
+
+  ProxyProtocolAwait -> PlainH1 [label="!tls_configured"];
+  ProxyProtocolAwait -> TlsHandshaking [label="tls_configured"];
+  PlainH1 -> PlainWs [label="ws_upgrade"];
+  PlainH1 -> PlainWsProxy [label="ws_proxy_upgrade"];
+  PlainH1 -> PlainConnectTunnel [label="connect_blind"];
+  TlsHandshaking -> TlsH1 [label="alpn != h2"];
+  TlsHandshaking -> TlsH2 [label="alpn == h2 && !ktls"];
+  TlsHandshaking -> PlainH2 [label="alpn == h2 && ktls"];
+  TlsHandshaking -> MitmTlsHandshaking [label="connect_mitm_tls"];
+  TlsH1 -> TlsWs [label="ws_upgrade"];
+  TlsH1 -> TlsWsProxy [label="ws_proxy_upgrade"];
+  TlsH1 -> TlsConnectTunnel [label="connect_blind"];
+  TlsH1 -> MitmTlsHandshaking [label="connect_mitm"];
+  TlsH2 -> WsClosing [label="ws_close_on_h2_stream"];
+  PlainH2 -> WsClosing [label="ws_close_on_h2_stream"];
+  PlainWs -> WsClosing [label="ws_close_frame"];
+  TlsWs -> WsClosing [label="ws_close_frame"];
+  MitmTlsHandshaking -> TlsH1 [label="alpn != h2"];
+  MitmTlsHandshaking -> TlsH2 [label="alpn == h2"];
+}

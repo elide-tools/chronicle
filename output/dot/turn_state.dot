@@ -1,0 +1,28 @@
+digraph turn_state {
+  rankdir=TB;
+  node [shape=box, style=rounded, fontname="Helvetica"];
+  edge [fontname="Helvetica", fontsize=10];
+  label="RFC 5766 TURN allocation lifecycle";
+  labelloc=t;
+  fontsize=14;
+
+  __start [shape=point, width=0.2, height=0.2];
+  Idle [style="rounded,filled", fillcolor="#e8f4e8", label="Idle"];
+  __start -> Idle;
+  AwaitingChallenge [label="AwaitingChallenge"];
+  Authenticating [label="Authenticating"];
+  Active [label="Active"];
+  Closed [shape=doublecircle, style="rounded,bold", label="Closed"];
+
+  Idle -> AwaitingChallenge [label="send_initial_allocate"];
+  AwaitingChallenge -> Authenticating [label="401_nonce_received"];
+  AwaitingChallenge -> Closed [label="non_401_error"];
+  Authenticating -> Active [label="allocate_success"];
+  Authenticating -> Closed [label="allocate_failed"];
+  Active -> Closed [label="deallocate || expired || error"];
+  Idle -> AwaitingChallenge [label="send initial unauthenticated Allocate request\nallocate"];
+  Active -> Closed [label="allocation lifetime expired\nhandle_timeout"];
+  Active -> Closed [label="explicit deallocate (Refresh with lifetime=0)\ndeallocate"];
+  AwaitingChallenge -> Authenticating [label="received 401 with nonce/realm, sends authenticated Allocate\nhandle_allocate_challenge_response"];
+  Authenticating -> Active [label="allocate success with relay address and lifetime\nhandle_allocate_auth_response"];
+}

@@ -1,0 +1,15 @@
+digraph uni_stream_state {
+  rankdir=TB;
+  node [shape=box, style=rounded, fontname="Helvetica"];
+  edge [fontname="Helvetica", fontsize=10];
+  label="H3 unidirectional stream type resolution";
+  labelloc=t;
+  fontsize=14;
+
+  __start [shape=point, width=0.2, height=0.2];
+  AwaitingType [style="rounded,filled", fillcolor="#e8f4e8", label="AwaitingType"];
+  __start -> AwaitingType;
+  Typed [shape=doublecircle, style="rounded,bold", label="Typed\n---\n_0: StreamType"];
+
+  AwaitingType -> Typed [label="stream_type_byte_received"];
+}

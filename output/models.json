@@ -1,0 +1,1510 @@
+{
+  "machines": [
+    {
+      "name": "readiness_state",
+      "doc": "Server lifecycle readiness for K8s health probes",
+      "file": "crates/httpe/src/admin/state.rs",
+      "line": 133,
+      "states": [
+        {
+          "name": "Starting",
+          "doc": "Server is booting up, not yet ready to accept traffic.",
+          "initial": true,
+          "terminal": false,
+          "fields": []
+        },
+        {
+          "name": "Ready",
+          "doc": "Server is fully ready and accepting traffic.",
+          "initial": false,
+          "terminal": false,
+          "fields": []
+        },
+        {
+          "name": "Draining",
+          "doc": "Graceful shutdown initiated — stop accepting new traffic but finish\n in-flight requests. K8s should remove the pod from service.",
+          "initial": false,
+          "terminal": false,
+          "fields": []
+        },
+        {
+          "name": "Stopped",
+          "doc": "Server has stopped.",
+          "initial": false,
+          "terminal": true,
+          "fields": []
+        }
+      ],
+      "transitions": [
+        {
+          "from": "Starting",
+          "to": "Ready",
+          "guard": "server_initialized"
+        },
+        {
+          "from": "Ready",
+          "to": "Draining",
+          "guard": "graceful_shutdown_initiated"
+        },
+        {
+          "from": "Draining",
+          "to": "Stopped",
+          "guard": "in_flight_drained"
+        }
+      ],
+      "invariants": []
+    },
+    {
+      "name": "download_state",
+      "doc": "Download task lifecycle from queue to completion",
+      "file": "crates/httpe/src/session/download.rs",
+      "line": 55,
+      "states": [
+        {
+          "name": "Pending",
+          "doc": "Task has been created but is waiting in the queue.",
+          "initial": true,
+          "terminal": false,
+          "fields": []
+        },
+        {
+          "name": "Active",
+          "doc": "Task is actively transferring data.",
+          "initial": false,
+          "terminal": false,
+          "fields": []
+        },
+        {
+          "name": "Paused",
+          "doc": "Task was explicitly paused and can be resumed.",
+          "initial": false,
+          "terminal": false,
+          "fields": []
+        },
+        {
+          "name": "Completed",
+          "doc": "Task completed successfully.",
+          "initial": false,
+          "terminal": true,
+          "fields": []
+        },
+        {
+          "name": "Failed",
+          "doc": "Task failed (may be retryable).",
+          "initial": false,
+          "terminal": true,
+          "fields": []
+        },
+        {
+          "name": "Cancelled",
+          "doc": "Task was cancelled by the caller.",
+          "initial": false,
+          "terminal": true,
+          "fields": []
+        }
+      ],
+      "transitions": [
+        {
+          "from": "Pending",
+          "to": "Active",
+          "guard": "slot_available"
+        },
+        {
+          "from": "Pending",
+          "to": "Paused",
+          "guard": "paused_while_queued"
+        },
+        {
+          "from": "Pending",
+          "to": "Cancelled",
+          "guard": "cancelled"
+        },
+        {
+          "from": "Active",
+          "to": "Completed",
+          "guard": "transfer_finished"
+        },
+        {
+          "from": "Active",
+          "to": "Paused",
+          "guard": "explicitly_paused"
+        },
+        {
+          "from": "Active",
+          "to": "Pending",
+          "guard": "retryable_failure"
+        },
+        {
+          "from": "Active",
+          "to": "Failed",
+          "guard": "non_retryable_failure"
+        },
+        {
+          "from": "Active",
+          "to": "Cancelled",
+          "guard": "cancelled"
+        },
+        {
+          "from": "Paused",
+          "to": "Pending",
+          "guard": "resumed"
+        },
+        {
+          "from": "Paused",
+          "to": "Cancelled",
+          "guard": "cancelled"
+        }
+      ],
+      "invariants": []
+    },
+    {
+      "name": "circuit_state",
+      "doc": "Per-host circuit breaker for upstream health",
+      "file": "crates/httpe/src/session/circuit_breaker.rs",
+      "line": 31,
+      "states": [
+        {
+          "name": "Closed",
+          "doc": "Normal operation — requests are allowed.",
+          "initial": true,
+          "terminal": false,
+          "fields": []
+        },
+        {
+          "name": "Open",
+          "doc": "The host has exceeded the failure threshold — requests are rejected immediately.",
+          "initial": false,
+          "terminal": false,
+          "fields": []
+        },
+        {
+          "name": "HalfOpen",
+          "doc": "The cooldown period has elapsed and a limited number of probe requests are permitted.",
+          "initial": false,
+          "terminal": false,
+          "fields": []
+        }
+      ],
+      "transitions": [
+        {
+          "from": "Closed",
+          "to": "Open",
+          "guard": "consecutive_failures >= threshold"
+        },
+        {
+          "from": "Open",
+          "to": "HalfOpen",
+          "guard": "cooldown_elapsed"
+        },
+        {
+          "from": "HalfOpen",
+          "to": "Closed",
+          "guard": "probe_success"
+        },
+        {
+          "from": "HalfOpen",
+          "to": "Open",
+          "guard": "probe_failure"
+        }
+      ],
+      "invariants": []
+    },
+    {
+      "name": "migrated_stream_state",
+      "doc": "H2 stream lifecycle state preserved across connection migration",
+      "file": "crates/httpe/src/cq/migrate.rs",
+      "line": 1106,
+      "states": [
+        {
+          "name": "Open",
+          "doc": "Stream is open for both sending and receiving.",
+          "initial": true,
+          "terminal": false,
+          "fields": []
+        },
+        {
+          "name": "HalfClosedRemote",
+          "doc": "Remote end has sent END_STREAM; local can still send.",
+          "initial": false,
+          "terminal": true,
+          "fields": []
+        },
+        {
+          "name": "HalfClosedLocal",
+          "doc": "Local end has sent END_STREAM; remote can still send.",
+          "initial": false,
+          "terminal": true,
+          "fields": []
+        }
+      ],
+      "transitions": [
+        {
+          "from": "Open",
+          "to": "HalfClosedRemote",
+          "guard": "remote_end_stream"
+        },
+        {
+          "from": "Open",
+          "to": "HalfClosedLocal",
+          "guard": "local_end_stream"
+        }
+      ],
+      "invariants": []
+    },
+    {
+      "name": "response_handle",
+      "doc": "JsResponseHandle drop-safety state machine",
+      "file": "crates/httpe/src/cq/js_dispatch.rs",
+      "line": 780,
+      "states": [
+        {
+          "name": "Fresh",
+          "doc": "No response data sent yet.\n Drop behavior: sends 500 error (handler never responded).",
+          "initial": true,
+          "terminal": false,
+          "fields": []
+        },
+        {
+          "name": "Streaming",
+          "doc": "Headers sent, body streaming in progress.\n Drop behavior: sends BodyEnd/Finish (auto-close).",
+          "initial": false,
+          "terminal": false,
+          "fields": []
+        },
+        {
+          "name": "Finalized",
+          "doc": "Response fully sent (complete, end, or error).\n Drop behavior: no-op.",
+          "initial": false,
+          "terminal": true,
+          "fields": []
+        }
+      ],
+      "transitions": [
+        {
+          "from": "Fresh",
+          "to": "Streaming",
+          "guard": "start() called"
+        },
+        {
+          "from": "Fresh",
+          "to": "Finalized",
+          "guard": "complete() or error() called"
+        },
+        {
+          "from": "Streaming",
+          "to": "Finalized",
+          "guard": "end() or send_trailers() called"
+        },
+        {
+          "from": "Fresh",
+          "to": "Finalized",
+          "guard": "one-shot complete response from JS handler",
+          "function": "complete",
+          "function_file": "crates/httpe/src/cq/js_dispatch.rs",
+          "function_line": 914
+        },
+        {
+          "from": "Fresh",
+          "to": "Streaming",
+          "guard": "start streaming response from JS handler",
+          "function": "start",
+          "function_file": "crates/httpe/src/cq/js_dispatch.rs",
+          "function_line": 941
+        },
+        {
+          "from": "Streaming",
+          "to": "Finalized",
+          "guard": "JS handler signals end of streaming body",
+          "function": "end",
+          "function_file": "crates/httpe/src/cq/js_dispatch.rs",
+          "function_line": 973
+        },
+        {
+          "from": "Streaming",
+          "to": "Finalized",
+          "guard": "JS handler sends trailers (implicitly ends stream)",
+          "function": "send_trailers",
+          "function_file": "crates/httpe/src/cq/js_dispatch.rs",
+          "function_line": 1000
+        },
+        {
+          "from": "Fresh",
+          "to": "Finalized",
+          "guard": "JS handler sends error response",
+          "function": "error",
+          "function_file": "crates/httpe/src/cq/js_dispatch.rs",
+          "function_line": 1023
+        },
+        {
+          "from": "Fresh",
+          "to": "Finalized",
+          "guard": "one-shot complete response via zero-alloc raw path",
+          "function": "complete_raw",
+          "function_file": "crates/httpe/src/cq/js_dispatch.rs",
+          "function_line": 1052
+        },
+        {
+          "from": "Fresh",
+          "to": "Streaming",
+          "guard": "start streaming response via zero-alloc raw path",
+          "function": "start_raw",
+          "function_file": "crates/httpe/src/cq/js_dispatch.rs",
+          "function_line": 1082
+        },
+        {
+          "from": "Fresh",
+          "to": "Finalized",
+          "guard": "drop safety: handler never responded, sends 500",
+          "function": "drop",
+          "function_file": "crates/httpe/src/cq/js_dispatch.rs",
+          "function_line": 1109
+        }
+      ],
+      "invariants": []
+    },
+    {
+      "name": "outbound_state",
+      "doc": "Per-fd outbound (client) connection lifecycle",
+      "file": "crates/httpe/src/cq/outbound.rs",
+      "line": 664,
+      "states": [
+        {
+          "name": "Connecting",
+          "doc": "io_uring CONNECT in progress.\n\n Inserted into `outbound_connections` immediately after\n `submit_connect_with_timeout` returns. The `on_connect` callback\n removes this entry and transitions to `TlsHandshaking`, `H1Active`,\n or `FastCgiActive` depending on `ConnectingKind`.",
+          "initial": true,
+          "terminal": false,
+          "fields": [
+            "kind: ConnectingKind",
+            "target: Arc < UpstreamAddr >",
+            "deadline: std :: time :: Instant"
+          ]
+        },
+        {
+          "name": "TlsHandshaking",
+          "doc": "TLS handshake in progress (client mode).",
+          "initial": false,
+          "terminal": false,
+          "fields": [
+            "tls_conn: Box < rustls :: client :: UnbufferedClientConnection >",
+            "tls_buf: Vec < u8 >",
+            "target: Arc < UpstreamAddr >",
+            "request: OutboundRequest",
+            "completion: OutboundCompletion",
+            "redirects_remaining: u8",
+            "original_method: http_types :: Method",
+            "early_data_sent: bool"
+          ]
+        },
+        {
+          "name": "H1Active",
+          "doc": "Ready — H1 plain or TLS, request sent, waiting for response.",
+          "initial": false,
+          "terminal": false,
+          "fields": [
+            "tls_conn: Option < Box < rustls :: client :: UnbufferedClientConnection > >",
+            "tls_buf: Vec < u8 >",
+            "recv_buf: Vec < u8 >",
+            "recv_len: usize",
+            "active: ActiveOutboundRequest"
+          ]
+        },
+        {
+          "name": "FastCgiActive",
+          "doc": "FastCGI connection — request sent, receiving STDOUT/STDERR/END_REQUEST.",
+          "initial": false,
+          "terminal": false,
+          "fields": [
+            "recv_buf: Vec < u8 >",
+            "recv_len: usize",
+            "active: ActiveFastCgiRequest"
+          ]
+        },
+        {
+          "name": "H2Active",
+          "doc": "HTTP/2 connection — TLS + H2 state machine, multiplexed streams.",
+          "initial": false,
+          "terminal": false,
+          "fields": [
+            "tls_conn: Box < rustls :: client :: UnbufferedClientConnection >",
+            "tls_buf: Vec < u8 >",
+            "h2_conn: H2Connection",
+            "target: Arc < UpstreamAddr >",
+            "streams: FxHashMap < u32 , ActiveMultiplexedStream >",
+            "pending_body_data: Option < (u32 , Vec < u8 > , bool) >"
+          ]
+        },
+        {
+          "name": "H3Active",
+          "doc": "HTTP/3 connection — QUIC + H3 adapter, multiplexed streams.\n\n Unlike H1/H2, H3 does not use a socket fd for I/O. Instead, the QUIC\n engine handles datagrams on the shared UDP socket. This variant is\n keyed by `ConnIndex` (not fd) in a separate map on the handler.",
+          "initial": false,
+          "terminal": false,
+          "fields": [
+            "conn_index: ConnIndex",
+            "target: Arc < UpstreamAddr >",
+            "adapter: H3Adapter",
+            "streams: FxHashMap < u64 , ActiveMultiplexedStream >"
+          ]
+        },
+        {
+          "name": "Idle",
+          "doc": "Idle — in the connection pool, ready for reuse.",
+          "initial": false,
+          "terminal": false,
+          "fields": [
+            "tls_conn: Option < Box < rustls :: client :: UnbufferedClientConnection > >",
+            "target: Arc < UpstreamAddr >"
+          ]
+        },
+        {
+          "name": "WsHandshake",
+          "doc": "WebSocket client — HTTP upgrade handshake in progress.",
+          "initial": false,
+          "terminal": false,
+          "fields": [
+            "tls_conn: Option < Box < rustls :: client :: UnbufferedClientConnection > >",
+            "tls_buf: Vec < u8 >",
+            "response_buf: Vec < u8 >",
+            "ws_key: String",
+            "inbound_tx: iocoreo :: channel :: Sender < WsFrame >",
+            "outbound_rx: iocoreo :: channel :: Receiver < WsFrame >",
+            "jvm_handle: i64",
+            "target: Arc < UpstreamAddr >",
+            "response_tx: crossbeam_channel :: Sender < super :: types :: ResponseEvent >",
+            "handshake_complete: std :: sync :: Arc < std :: sync :: atomic :: AtomicBool >",
+            "handshake_error: std :: sync :: Arc < std :: sync :: atomic :: AtomicBool >"
+          ]
+        },
+        {
+          "name": "WsEstablished",
+          "doc": "WebSocket client — connection established, framing active.",
+          "initial": false,
+          "terminal": true,
+          "fields": [
+            "tls_conn: Option < Box < rustls :: client :: UnbufferedClientConnection > >",
+            "tls_buf: Vec < u8 >",
+            "decoder: WsClientDecoder",
+            "inbound_tx: iocoreo :: channel :: Sender < WsFrame >",
+            "outbound_rx: iocoreo :: channel :: Receiver < WsFrame >",
+            "jvm_handle: i64",
+            "response_tx: crossbeam_channel :: Sender < super :: types :: ResponseEvent >",
+            "target: Arc < UpstreamAddr >"
+          ]
+        },
+        {
+          "name": "UpstreamProxyHandshaking",
+          "doc": "Waiting for an upstream proxy to respond to our `CONNECT` request.\n\n After connecting to the upstream proxy, we send `CONNECT target:port`\n and wait for a `200` status line. Once received, the socket becomes a\n transparent tunnel and we transition to the normal tunnel relay or MITM\n handshake (same as `ConnectingKind::Tunnel` completion).",
+          "initial": false,
+          "terminal": true,
+          "fields": [
+            "recv_buf: Vec < u8 >",
+            "target: Arc < UpstreamAddr >",
+            "client_socket: i64",
+            "dest_host: String",
+            "dest_port: u16",
+            "mitm: bool",
+            "completion: OutboundCompletion"
+          ]
+        }
+      ],
+      "transitions": [
+        {
+          "from": "Connecting",
+          "to": "TlsHandshaking",
+          "guard": "tls_required"
+        },
+        {
+          "from": "Connecting",
+          "to": "H1Active",
+          "guard": "plain_http"
+        },
+        {
+          "from": "Connecting",
+          "to": "FastCgiActive",
+          "guard": "fastcgi"
+        },
+        {
+          "from": "Connecting",
+          "to": "WsHandshake",
+          "guard": "ws_proxy"
+        },
+        {
+          "from": "Connecting",
+          "to": "UpstreamProxyHandshaking",
+          "guard": "upstream_proxy_connect"
+        },
+        {
+          "from": "TlsHandshaking",
+          "to": "H1Active",
+          "guard": "alpn != h2"
+        },
+        {
+          "from": "TlsHandshaking",
+          "to": "H2Active",
+          "guard": "alpn == h2"
+        },
+        {
+          "from": "H1Active",
+          "to": "Idle",
+          "guard": "keep_alive && response_complete"
+        },
+        {
+          "from": "H1Active",
+          "to": "H1Active",
+          "guard": "redirect && redirects_remaining > 0"
+        },
+        {
+          "from": "FastCgiActive",
+          "to": "Idle",
+          "guard": "end_request_received"
+        },
+        {
+          "from": "H2Active",
+          "to": "Idle",
+          "guard": "all_streams_closed && keep_alive"
+        },
+        {
+          "from": "Idle",
+          "to": "H1Active",
+          "guard": "reused_for_h1_request"
+        },
+        {
+          "from": "Idle",
+          "to": "H2Active",
+          "guard": "reused_for_h2_request"
+        },
+        {
+          "from": "WsHandshake",
+          "to": "WsEstablished",
+          "guard": "101_switching_protocols"
+        }
+      ],
+      "invariants": [
+        {
+          "doc": "every outbound fd in an active non-exempt state has a deadline entry",
+          "function": "check_outbound_fds_have_deadlines",
+          "file": "crates/httpe/src/cq/invariants.rs",
+          "line": 151,
+          "predicate": "\\A fd \\in DOMAIN outbound_connections : NeedsDeadline(outbound_connections[fd]) => DeadlineKey_OutboundConnection(fd) \\in deadlines"
+        }
+      ]
+    },
+    {
+      "name": "protocol_state",
+      "doc": "Per-connection protocol lifecycle in the CQ event loop",
+      "file": "crates/httpe/src/cq/types.rs",
+      "line": 75,
+      "states": [
+        {
+          "name": "ProxyProtocolAwait",
+          "doc": "Awaiting PROXY protocol header before any TLS or HTTP processing.\n\n The PROXY header is the first data on the connection, sent by the load\n balancer. Once parsed, the connection transitions to either `PlainH1`\n or `TlsHandshaking` depending on the listener's TLS configuration.",
+          "initial": true,
+          "initial_when": "proxy_protocol_enabled",
+          "terminal": false,
+          "fields": [
+            "buf: Vec < u8 >",
+            "mode: crate :: protocol :: proxy_protocol :: ProxyProtocolMode",
+            "tls_config: Option < Arc < rustls :: ServerConfig > >"
+          ]
+        },
+        {
+          "name": "PlainH1",
+          "doc": "Plain HTTP/1.1 (no TLS).",
+          "initial": true,
+          "initial_when": "!proxy_protocol && !tls",
+          "terminal": false,
+          "fields": [
+            "recv_buf: Vec < u8 >",
+            "recv_len: usize"
+          ]
+        },
+        {
+          "name": "TlsHandshaking",
+          "doc": "TLS handshake in progress — protocol not yet determined.",
+          "initial": true,
+          "initial_when": "!proxy_protocol && tls",
+          "terminal": false,
+          "fields": [
+            "tls_conn: Box < rustls :: server :: UnbufferedServerConnection >",
+            "tls_buf: Vec < u8 >"
+          ]
+        },
+        {
+          "name": "TlsH1",
+          "doc": "HTTP/1.1 over TLS.",
+          "initial": false,
+          "terminal": false,
+          "fields": [
+            "tls_conn: Box < rustls :: server :: UnbufferedServerConnection >",
+            "tls_buf: Vec < u8 >",
+            "recv_buf: Vec < u8 >",
+            "recv_len: usize"
+          ]
+        },
+        {
+          "name": "TlsH2",
+          "doc": "HTTP/2 over TLS (ALPN negotiated).",
+          "initial": false,
+          "terminal": false,
+          "fields": [
+            "tls_conn: Box < rustls :: server :: UnbufferedServerConnection >",
+            "tls_buf: Vec < u8 >",
+            "h2_conn: Box < H2Connection >",
+            "h2_streams: FxHashMap < u32 , H2StreamState >"
+          ]
+        },
+        {
+          "name": "PlainH2",
+          "doc": "HTTP/2 over kTLS (kernel handles TLS record layer).\n\n After the TLS handshake completes with ALPN=h2 and kTLS is successfully\n enabled, the kernel handles all TLS encryption/decryption. The\n application reads and writes plaintext H2 frames directly on the socket.\n This enables zero-copy sendfile and fd migration via SCM_RIGHTS.",
+          "initial": false,
+          "terminal": false,
+          "fields": [
+            "h2_conn: Box < H2Connection >",
+            "h2_streams: FxHashMap < u32 , H2StreamState >"
+          ]
+        },
+        {
+          "name": "PlainWs",
+          "doc": "WebSocket connection (plain, no TLS) — server mode.\n Outbound frames from JVM arrive via `ResponseEvent` channel (no per-connection polling).",
+          "initial": false,
+          "terminal": false,
+          "fields": [
+            "decoder: WsDecoder",
+            "inbound_tx: iocoreo :: channel :: Sender < WsFrame >"
+          ]
+        },
+        {
+          "name": "TlsWs",
+          "doc": "WebSocket connection over TLS — server mode.\n Outbound frames from JVM arrive via `ResponseEvent` channel (no per-connection polling).",
+          "initial": false,
+          "terminal": false,
+          "fields": [
+            "tls_conn: Box < rustls :: server :: UnbufferedServerConnection >",
+            "tls_buf: Vec < u8 >",
+            "decoder: WsDecoder",
+            "inbound_tx: iocoreo :: channel :: Sender < WsFrame >"
+          ]
+        },
+        {
+          "name": "PlainWsProxy",
+          "doc": "WebSocket proxy relay (plain) — pure byte forwarding to paired upstream socket.",
+          "initial": false,
+          "terminal": true,
+          "fields": [
+            "upstream_socket: i64"
+          ]
+        },
+        {
+          "name": "TlsWsProxy",
+          "doc": "WebSocket proxy relay (TLS) — decrypt, forward plain bytes to upstream.",
+          "initial": false,
+          "terminal": true,
+          "fields": [
+            "tls_conn: Box < rustls :: server :: UnbufferedServerConnection >",
+            "tls_buf: Vec < u8 >",
+            "upstream_socket: i64"
+          ]
+        },
+        {
+          "name": "PlainConnectTunnel",
+          "doc": "CONNECT blind tunnel (plain) — bidirectional byte relay.\n Structurally identical to `PlainWsProxy` but semantically distinct.",
+          "initial": false,
+          "terminal": true,
+          "fields": [
+            "upstream_socket: i64"
+          ]
+        },
+        {
+          "name": "TlsConnectTunnel",
+          "doc": "CONNECT blind tunnel (TLS client side) — decrypt from client, relay to upstream.",
+          "initial": false,
+          "terminal": true,
+          "fields": [
+            "tls_conn: Box < rustls :: server :: UnbufferedServerConnection >",
+            "tls_buf: Vec < u8 >",
+            "upstream_socket: i64"
+          ]
+        },
+        {
+          "name": "WsClosing",
+          "doc": "WebSocket close in progress — close frame sent, waiting for send to drain.\n\n Any incoming data is silently discarded. When `on_send_complete` fires\n and `keep_alive` is `false`, the socket is closed normally.\n A TCP FIN (empty recv) triggers immediate socket cleanup.",
+          "initial": false,
+          "terminal": true,
+          "fields": []
+        },
+        {
+          "name": "MitmTlsHandshaking",
+          "doc": "CONNECT MITM: server-side TLS handshake after sending \"200 Connection Established\".\n After handshake completes, transitions to TlsH1 (or TlsH2 via ALPN) and handles\n decrypted HTTP requests as forward proxy requests to the original upstream.",
+          "initial": false,
+          "terminal": false,
+          "fields": [
+            "tls_conn: Box < rustls :: server :: UnbufferedServerConnection >",
+            "tls_buf: Vec < u8 >",
+            "upstream_host: String",
+            "upstream_port: u16"
+          ]
+        }
+      ],
+      "transitions": [
+        {
+          "from": "ProxyProtocolAwait",
+          "to": "PlainH1",
+          "guard": "!tls_configured"
+        },
+        {
+          "from": "ProxyProtocolAwait",
+          "to": "TlsHandshaking",
+          "guard": "tls_configured"
+        },
+        {
+          "from": "PlainH1",
+          "to": "PlainWs",
+          "guard": "ws_upgrade"
+        },
+        {
+          "from": "PlainH1",
+          "to": "PlainWsProxy",
+          "guard": "ws_proxy_upgrade"
+        },
+        {
+          "from": "PlainH1",
+          "to": "PlainConnectTunnel",
+          "guard": "connect_blind"
+        },
+        {
+          "from": "TlsHandshaking",
+          "to": "TlsH1",
+          "guard": "alpn != h2"
+        },
+        {
+          "from": "TlsHandshaking",
+          "to": "TlsH2",
+          "guard": "alpn == h2 && !ktls"
+        },
+        {
+          "from": "TlsHandshaking",
+          "to": "PlainH2",
+          "guard": "alpn == h2 && ktls"
+        },
+        {
+          "from": "TlsHandshaking",
+          "to": "MitmTlsHandshaking",
+          "guard": "connect_mitm_tls"
+        },
+        {
+          "from": "TlsH1",
+          "to": "TlsWs",
+          "guard": "ws_upgrade"
+        },
+        {
+          "from": "TlsH1",
+          "to": "TlsWsProxy",
+          "guard": "ws_proxy_upgrade"
+        },
+        {
+          "from": "TlsH1",
+          "to": "TlsConnectTunnel",
+          "guard": "connect_blind"
+        },
+        {
+          "from": "TlsH1",
+          "to": "MitmTlsHandshaking",
+          "guard": "connect_mitm"
+        },
+        {
+          "from": "TlsH2",
+          "to": "WsClosing",
+          "guard": "ws_close_on_h2_stream"
+        },
+        {
+          "from": "PlainH2",
+          "to": "WsClosing",
+          "guard": "ws_close_on_h2_stream"
+        },
+        {
+          "from": "PlainWs",
+          "to": "WsClosing",
+          "guard": "ws_close_frame"
+        },
+        {
+          "from": "TlsWs",
+          "to": "WsClosing",
+          "guard": "ws_close_frame"
+        },
+        {
+          "from": "MitmTlsHandshaking",
+          "to": "TlsH1",
+          "guard": "alpn != h2"
+        },
+        {
+          "from": "MitmTlsHandshaking",
+          "to": "TlsH2",
+          "guard": "alpn == h2"
+        }
+      ],
+      "invariants": [
+        {
+          "doc": "relay_pairs map is bijective: (a -> b) implies (b -> a)",
+          "function": "check_relay_pairs_bijective",
+          "file": "crates/httpe/src/cq/invariants.rs",
+          "line": 99,
+          "predicate": "\\A a, b \\in DOMAIN relay_pairs : relay_pairs[a] = b => relay_pairs[b] = a"
+        },
+        {
+          "doc": "every fd in relay_pairs exists in connections or outbound_connections",
+          "function": "check_relay_fds_exist",
+          "file": "crates/httpe/src/cq/invariants.rs",
+          "line": 115,
+          "predicate": "DOMAIN relay_pairs \\subseteq (DOMAIN connections \\union DOMAIN outbound_connections)"
+        },
+        {
+          "doc": "connections and outbound_connections are disjoint fd sets",
+          "function": "check_no_fd_overlap",
+          "file": "crates/httpe/src/cq/invariants.rs",
+          "line": 130,
+          "predicate": "DOMAIN connections \\intersect DOMAIN outbound_connections = {}"
+        },
+        {
+          "doc": "every fd in streaming_responses exists in the connections map",
+          "function": "check_streaming_fds_exist",
+          "file": "crates/httpe/src/cq/invariants.rs",
+          "line": 183,
+          "predicate": "DOMAIN streaming_responses \\subseteq DOMAIN connections"
+        },
+        {
+          "doc": "every connection guard key maps to an fd present in connections or outbound_connections",
+          "function": "check_connection_guards_valid",
+          "file": "crates/httpe/src/cq/invariants.rs",
+          "line": 203,
+          "predicate": "\\A key \\in DOMAIN connection_guards : ExtractFd(key) \\in (DOMAIN connections \\union DOMAIN outbound_connections)"
+        }
+      ]
+    },
+    {
+      "name": "uni_stream_state",
+      "doc": "H3 unidirectional stream type resolution",
+      "file": "crates/httpe/src/protocol/h3/connection.rs",
+      "line": 165,
+      "states": [
+        {
+          "name": "AwaitingType",
+          "doc": "We have not yet received the stream type byte.",
+          "initial": true,
+          "terminal": false,
+          "fields": []
+        },
+        {
+          "name": "Typed",
+          "doc": "The stream type is known.",
+          "initial": false,
+          "terminal": true,
+          "fields": [
+            "_0: StreamType"
+          ]
+        }
+      ],
+      "transitions": [
+        {
+          "from": "AwaitingType",
+          "to": "Typed",
+          "guard": "stream_type_byte_received"
+        }
+      ],
+      "invariants": []
+    },
+    {
+      "name": "h2_stream_state",
+      "doc": "RFC 9113 HTTP/2 stream lifecycle",
+      "file": "crates/httpe/src/protocol/h2/connection.rs",
+      "line": 97,
+      "states": [
+        {
+          "name": "Open",
+          "doc": "Stream is open for both sending and receiving.",
+          "initial": true,
+          "terminal": false,
+          "fields": []
+        },
+        {
+          "name": "HalfClosedRemote",
+          "doc": "Remote end has sent END_STREAM; local can still send.",
+          "initial": false,
+          "terminal": false,
+          "fields": []
+        },
+        {
+          "name": "HalfClosedLocal",
+          "doc": "Local end has sent END_STREAM; remote can still send.",
+          "initial": false,
+          "terminal": false,
+          "fields": []
+        },
+        {
+          "name": "Closed",
+          "doc": "Stream is fully closed.",
+          "initial": false,
+          "terminal": true,
+          "fields": []
+        }
+      ],
+      "transitions": [
+        {
+          "from": "Open",
+          "to": "HalfClosedRemote",
+          "guard": "remote_end_stream"
+        },
+        {
+          "from": "Open",
+          "to": "HalfClosedLocal",
+          "guard": "local_end_stream"
+        },
+        {
+          "from": "Open",
+          "to": "Closed",
+          "guard": "rst_stream"
+        },
+        {
+          "from": "HalfClosedRemote",
+          "to": "Closed",
+          "guard": "local_end_stream || rst_stream"
+        },
+        {
+          "from": "HalfClosedLocal",
+          "to": "Closed",
+          "guard": "remote_end_stream || rst_stream"
+        },
+        {
+          "from": "Open",
+          "to": "HalfClosedRemote",
+          "guard": "HEADERS or DATA frame with END_STREAM from peer",
+          "function": "process_frame",
+          "function_file": "crates/httpe/src/protocol/h2/connection.rs",
+          "function_line": 484
+        },
+        {
+          "from": "Open",
+          "to": "Closed",
+          "guard": "local side finished sending (explicit close)",
+          "function": "close_stream",
+          "function_file": "crates/httpe/src/protocol/h2/connection.rs",
+          "function_line": 1299
+        }
+      ],
+      "invariants": []
+    },
+    {
+      "name": "cq_future_state",
+      "doc": "CQ async future poll lifecycle",
+      "file": "crates/transport/src/cq/async_bridge.rs",
+      "line": 322,
+      "states": [
+        {
+          "name": "Pending",
+          "doc": "SQE submitted, waiting for CQE.",
+          "initial": true,
+          "initial_when": "sqe_submitted",
+          "terminal": false,
+          "fields": []
+        },
+        {
+          "name": "Ready",
+          "doc": "Already completed (inline error or result).",
+          "initial": true,
+          "initial_when": "inline_error_or_result",
+          "terminal": false,
+          "fields": [
+            "_0: T"
+          ]
+        },
+        {
+          "name": "Done",
+          "doc": "Future has been polled to completion.",
+          "initial": false,
+          "terminal": true,
+          "fields": []
+        }
+      ],
+      "transitions": [
+        {
+          "from": "Pending",
+          "to": "Ready",
+          "guard": "cqe_arrived_inline"
+        },
+        {
+          "from": "Pending",
+          "to": "Done",
+          "guard": "cqe_arrived_on_poll"
+        },
+        {
+          "from": "Ready",
+          "to": "Done",
+          "guard": "polled"
+        }
+      ],
+      "invariants": []
+    },
+    {
+      "name": "submit_result",
+      "doc": "Submit flow control — handler must react to each variant",
+      "file": "crates/transport/src/cq/queue_common.rs",
+      "line": 94,
+      "states": [
+        {
+          "name": "Submitted",
+          "doc": "Data accepted — sent to kernel inline or queued as the single pending send.",
+          "initial": false,
+          "terminal": true,
+          "fields": []
+        },
+        {
+          "name": "Blocked",
+          "doc": "Socket is send-blocked (has an outstanding pending send). Data NOT accepted.\n The handler must stop producing data for this socket until\n [`CompletionHandler::on_write_ready`] fires.",
+          "initial": false,
+          "terminal": true,
+          "fields": []
+        },
+        {
+          "name": "Full",
+          "doc": "Submission queue full (io_uring) or other transient resource exhaustion.",
+          "initial": false,
+          "terminal": true,
+          "fields": []
+        },
+        {
+          "name": "Closed",
+          "doc": "Socket already closed.",
+          "initial": false,
+          "terminal": true,
+          "fields": []
+        }
+      ],
+      "transitions": [],
+      "invariants": []
+    },
+    {
+      "name": "turn_state",
+      "doc": "RFC 5766 TURN allocation lifecycle",
+      "file": "crates/transport/src/stun/turn_engine.rs",
+      "line": 102,
+      "states": [
+        {
+          "name": "Idle",
+          "doc": "No allocation in progress.",
+          "initial": true,
+          "terminal": false,
+          "fields": []
+        },
+        {
+          "name": "AwaitingChallenge",
+          "doc": "Initial unauthenticated Allocate sent, waiting for 401 challenge.",
+          "initial": false,
+          "terminal": false,
+          "fields": []
+        },
+        {
+          "name": "Authenticating",
+          "doc": "Authenticated Allocate sent, waiting for success or final error.",
+          "initial": false,
+          "terminal": false,
+          "fields": []
+        },
+        {
+          "name": "Active",
+          "doc": "Allocation is active; relay address and lifetime are valid.",
+          "initial": false,
+          "terminal": false,
+          "fields": []
+        },
+        {
+          "name": "Closed",
+          "doc": "Allocation is closed (deallocated, expired, or failed).",
+          "initial": false,
+          "terminal": true,
+          "fields": []
+        }
+      ],
+      "transitions": [
+        {
+          "from": "Idle",
+          "to": "AwaitingChallenge",
+          "guard": "send_initial_allocate"
+        },
+        {
+          "from": "AwaitingChallenge",
+          "to": "Authenticating",
+          "guard": "401_nonce_received"
+        },
+        {
+          "from": "AwaitingChallenge",
+          "to": "Closed",
+          "guard": "non_401_error"
+        },
+        {
+          "from": "Authenticating",
+          "to": "Active",
+          "guard": "allocate_success"
+        },
+        {
+          "from": "Authenticating",
+          "to": "Closed",
+          "guard": "allocate_failed"
+        },
+        {
+          "from": "Active",
+          "to": "Closed",
+          "guard": "deallocate || expired || error"
+        },
+        {
+          "from": "Idle",
+          "to": "AwaitingChallenge",
+          "guard": "send initial unauthenticated Allocate request",
+          "function": "allocate",
+          "function_file": "crates/transport/src/stun/turn_engine.rs",
+          "function_line": 355
+        },
+        {
+          "from": "Active",
+          "to": "Closed",
+          "guard": "allocation lifetime expired",
+          "function": "handle_timeout",
+          "function_file": "crates/transport/src/stun/turn_engine.rs",
+          "function_line": 451
+        },
+        {
+          "from": "Active",
+          "to": "Closed",
+          "guard": "explicit deallocate (Refresh with lifetime=0)",
+          "function": "deallocate",
+          "function_file": "crates/transport/src/stun/turn_engine.rs",
+          "function_line": 711
+        },
+        {
+          "from": "AwaitingChallenge",
+          "to": "Authenticating",
+          "guard": "received 401 with nonce/realm, sends authenticated Allocate",
+          "function": "handle_allocate_challenge_response",
+          "function_file": "crates/transport/src/stun/turn_engine.rs",
+          "function_line": 823
+        },
+        {
+          "from": "Authenticating",
+          "to": "Active",
+          "guard": "allocate success with relay address and lifetime",
+          "function": "handle_allocate_auth_response",
+          "function_file": "crates/transport/src/stun/turn_engine.rs",
+          "function_line": 935
+        }
+      ],
+      "invariants": []
+    },
+    {
+      "name": "webrtc_connection",
+      "doc": "W3C RTCPeerConnectionState lifecycle",
+      "file": "crates/transport/src/webrtc/engine.rs",
+      "line": 71,
+      "states": [
+        {
+          "name": "New",
+          "initial": true,
+          "terminal": false,
+          "fields": []
+        },
+        {
+          "name": "Connecting",
+          "initial": false,
+          "terminal": false,
+          "fields": []
+        },
+        {
+          "name": "Connected",
+          "initial": false,
+          "terminal": false,
+          "fields": []
+        },
+        {
+          "name": "Disconnected",
+          "initial": false,
+          "terminal": false,
+          "fields": []
+        },
+        {
+          "name": "Failed",
+          "initial": false,
+          "terminal": true,
+          "fields": []
+        },
+        {
+          "name": "Closed",
+          "initial": false,
+          "terminal": true,
+          "fields": []
+        }
+      ],
+      "transitions": [
+        {
+          "from": "New",
+          "to": "Connecting",
+          "guard": "ice_gathering_starts"
+        },
+        {
+          "from": "Connecting",
+          "to": "Connected",
+          "guard": "ice_connected_or_completed"
+        },
+        {
+          "from": "Connecting",
+          "to": "Failed",
+          "guard": "all_candidates_exhausted"
+        },
+        {
+          "from": "Connected",
+          "to": "Disconnected",
+          "guard": "peer_unreachable"
+        },
+        {
+          "from": "Connected",
+          "to": "Closed",
+          "guard": "explicit_close"
+        },
+        {
+          "from": "Disconnected",
+          "to": "Connected",
+          "guard": "ice_reconnected"
+        },
+        {
+          "from": "Disconnected",
+          "to": "Failed",
+          "guard": "reconnect_timeout"
+        },
+        {
+          "from": "Disconnected",
+          "to": "Closed",
+          "guard": "explicit_close"
+        },
+        {
+          "from": "Connected",
+          "to": "Closed",
+          "guard": "explicit close by application",
+          "function": "close",
+          "function_file": "crates/transport/src/webrtc/engine.rs",
+          "function_line": 726
+        },
+        {
+          "from": "Connected",
+          "to": "Failed",
+          "guard": "engine error during poll_output",
+          "function": "drain_output",
+          "function_file": "crates/transport/src/webrtc/engine.rs",
+          "function_line": 807
+        },
+        {
+          "from": "New",
+          "to": "Connecting",
+          "guard": "ICE checking started",
+          "function": "translate_event",
+          "function_file": "crates/transport/src/webrtc/engine.rs",
+          "function_line": 864
+        }
+      ],
+      "invariants": []
+    },
+    {
+      "name": "socket_state",
+      "doc": "BSD socket lifecycle",
+      "file": "crates/iocoreo/src/socket/kind.rs",
+      "line": 59,
+      "states": [
+        {
+          "name": "Created",
+          "doc": "Socket created but not yet bound or connected.",
+          "initial": true,
+          "terminal": false,
+          "fields": []
+        },
+        {
+          "name": "Bound",
+          "doc": "Socket bound to a local address.",
+          "initial": false,
+          "terminal": false,
+          "fields": []
+        },
+        {
+          "name": "Listening",
+          "doc": "Server socket listening for connections.",
+          "initial": false,
+          "terminal": false,
+          "fields": []
+        },
+        {
+          "name": "Connecting",
+          "doc": "Client socket connecting (in progress).",
+          "initial": false,
+          "terminal": false,
+          "fields": []
+        },
+        {
+          "name": "Connected",
+          "doc": "Socket connected and ready for I/O.",
+          "initial": false,
+          "terminal": false,
+          "fields": []
+        },
+        {
+          "name": "Closing",
+          "doc": "Socket shutting down (draining pending ops).",
+          "initial": false,
+          "terminal": false,
+          "fields": []
+        },
+        {
+          "name": "Closed",
+          "doc": "Socket closed.",
+          "initial": false,
+          "terminal": true,
+          "fields": []
+        }
+      ],
+      "transitions": [
+        {
+          "from": "Created",
+          "to": "Bound",
+          "guard": "bind()"
+        },
+        {
+          "from": "Created",
+          "to": "Connecting",
+          "guard": "connect()"
+        },
+        {
+          "from": "Bound",
+          "to": "Listening",
+          "guard": "listen()"
+        },
+        {
+          "from": "Bound",
+          "to": "Connecting",
+          "guard": "connect()"
+        },
+        {
+          "from": "Listening",
+          "to": "Closing",
+          "guard": "close_requested"
+        },
+        {
+          "from": "Connecting",
+          "to": "Connected",
+          "guard": "connect_completes"
+        },
+        {
+          "from": "Connecting",
+          "to": "Closed",
+          "guard": "connect_fails"
+        },
+        {
+          "from": "Connected",
+          "to": "Closing",
+          "guard": "close_requested"
+        },
+        {
+          "from": "Closing",
+          "to": "Closed",
+          "guard": "drain_complete"
+        }
+      ],
+      "invariants": []
+    }
+  ],
+  "protocols": [
+    {
+      "name": "dekker_wakeup",
+      "doc": "Dekker-style mutual visibility for cross-thread reactor wakeup",
+      "file": "crates/transport/src/cq/handler.rs",
+      "line": 554,
+      "actors": [
+        "producer",
+        "reactor"
+      ],
+      "properties": [
+        {
+          "name": "no_lost_wakeup",
+          "kind": "safety",
+          "doc": "if producer.notify() and data is pending, reactor eventually drains it",
+          "predicate": "[](data_in_channel /\\ pending => <>(~might_block \\/ woken))"
+        },
+        {
+          "name": "coalescing",
+          "kind": "liveness",
+          "doc": "at most one eventfd write per false->true pending transition"
+        }
+      ],
+      "steps": [
+        {
+          "actor": "producer",
+          "function": "notify",
+          "ordering": "SeqCst",
+          "doc": "Set pending flag, check might_block, conditionally write eventfd/pipe",
+          "file": "crates/transport/src/cq/handler.rs",
+          "line": 609,
+          "reads": [
+            "might_block"
+          ],
+          "writes": [
+            "pending",
+            "woken"
+          ],
+          "precondition": "data_in_channel' = TRUE",
+          "effect": "pending' = TRUE /\\ IF might_block THEN woken' = TRUE ELSE UNCHANGED woken"
+        },
+        {
+          "actor": "reactor",
+          "function": "clear_pending",
+          "ordering": "Release",
+          "doc": "Clear pending flag after draining channel",
+          "file": "crates/transport/src/cq/handler.rs",
+          "line": 658,
+          "writes": [
+            "pending"
+          ],
+          "effect": "pending' = FALSE"
+        },
+        {
+          "actor": "reactor",
+          "function": "is_pending",
+          "ordering": "SeqCst",
+          "doc": "Check pending flag — reactor half of Dekker protocol",
+          "file": "crates/transport/src/cq/handler.rs",
+          "line": 676,
+          "reads": [
+            "pending"
+          ],
+          "effect": "UNCHANGED <<pending, might_block, data_in_channel, woken>>"
+        }
+      ],
+      "variables": [
+        {
+          "name": "pending",
+          "doc": "coalescing flag per channel",
+          "tla_type": "BOOLEAN",
+          "init": "FALSE"
+        },
+        {
+          "name": "might_block",
+          "doc": "reactor about to enter blocking wait",
+          "tla_type": "BOOLEAN",
+          "init": "FALSE"
+        },
+        {
+          "name": "data_in_channel",
+          "doc": "data has been pushed to crossbeam channel",
+          "tla_type": "BOOLEAN",
+          "init": "FALSE"
+        },
+        {
+          "name": "woken",
+          "doc": "eventfd/pipe has been written",
+          "tla_type": "BOOLEAN",
+          "init": "FALSE"
+        }
+      ]
+    }
+  ]
+}

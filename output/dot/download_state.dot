@@ -1,0 +1,28 @@
+digraph download_state {
+  rankdir=TB;
+  node [shape=box, style=rounded, fontname="Helvetica"];
+  edge [fontname="Helvetica", fontsize=10];
+  label="Download task lifecycle from queue to completion";
+  labelloc=t;
+  fontsize=14;
+
+  __start [shape=point, width=0.2, height=0.2];
+  Pending [style="rounded,filled", fillcolor="#e8f4e8", label="Pending"];
+  __start -> Pending;
+  Active [label="Active"];
+  Paused [label="Paused"];
+  Completed [shape=doublecircle, style="rounded,bold", label="Completed"];
+  Failed [shape=doublecircle, style="rounded,bold", label="Failed"];
+  Cancelled [shape=doublecircle, style="rounded,bold", label="Cancelled"];
+
+  Pending -> Active [label="slot_available"];
+  Pending -> Paused [label="paused_while_queued"];
+  Pending -> Cancelled [label="cancelled"];
+  Active -> Completed [label="transfer_finished"];
+  Active -> Paused [label="explicitly_paused"];
+  Active -> Pending [label="retryable_failure"];
+  Active -> Failed [label="non_retryable_failure"];
+  Active -> Cancelled [label="cancelled"];
+  Paused -> Pending [label="resumed"];
+  Paused -> Cancelled [label="cancelled"];
+}

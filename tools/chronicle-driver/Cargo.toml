@@ -1,0 +1,23 @@
+[package]
+name = "chronicle-driver"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[package.metadata.rust-analyzer]
+rustc_private = true
+
+[workspace]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+
+[[bin]]
+name = "chronicle-driver"
+path = "src/main.rs"
+
+[[bin]]
+name = "chronicle-emit"
+path = "src/emit_main.rs"
